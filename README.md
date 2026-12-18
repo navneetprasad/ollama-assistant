@@ -2,16 +2,18 @@
 
 A Windows desktop assistant that uses a local Ollama vision model to answer
 questions from the screen, Live Captions, or typed prompts. It also supports
-uploading a PDF CV/resume so answers can use your experience and skills.
+uploading a PDF CV/resume so voice and text answers can use your experience and
+skills.
 
 ## Features
 
-- Capture and answer a question from the current screen
+- Fast screen capture and answering (downscaled JPEG compression + model pre-warming)
 - Read the latest interviewer's question from the top Live Captions area
 - Continuously watch the screen in live mode
 - Ask questions through the desktop input box
-- Upload a text-based PDF CV/resume and reuse it in answers
-- Use a compact, always-on-top Tkinter interface
+- Upload a text-based PDF CV/resume and reuse it in voice and text answers
+- Compact, always-on-top Tkinter interface with **No-Focus Mode** (`WS_EX_NOACTIVATE`) so showing, hiding, or moving the window never steals focus from active browser tabs
+- Move the overlay using keyboard shortcuts without clicking
 - Exclude the interface from Windows screen capture
 
 ## Requirements
@@ -28,53 +30,8 @@ uploading a PDF CV/resume so answers can use your experience and skills.
    ```powershell
    py -m venv venv
    .\venv\Scripts\Activate.ps1
-   ```
 
-2. Install the Python dependencies:
-
-   ```powershell
-   python -m pip install keyboard mss ollama pypdf
-   ```
-
-3. Pull the Ollama model:
-
-   ```powershell
-   ollama pull qwen3.5:4b
-   ```
-
-## Run
-
-```powershell
-python app.py
-```
-
-The app checks for an Ollama server on `127.0.0.1:11434` and starts
-`ollama serve` if necessary.
-
-## Controls
-
-| Shortcut | Action |
-| --- | --- |
-| `Ctrl+Shift+A` | Read the latest question from Live Captions |
-| `Ctrl+Shift+S` | Scan the current screen |
-| `Ctrl+Shift+L` | Toggle live screen watching |
-| `Ctrl+Shift+H` | Hide or show the assistant |
-| `Ctrl+Shift+Q` | Quit |
-
-You can also type a prompt directly into the input box and press `Enter`.
-
-## CV/Resume
-
-Use **Upload CV (PDF)** to select a PDF. The PDF must contain selectable text;
-scanned image-only PDFs are not supported. The extracted text is saved to
-`saved_cv.txt` and is loaded automatically on future launches. Use **Clear** to
-remove it.
-
-## Notes
-
-- Screen capture uses the primary monitor.
-- Live mode checks for screen changes approximately every 2.5 seconds.
-- The application is Windows-specific because it uses Windows APIs and
-  `subprocess.CREATE_NO_WINDOW`.
-- Use the assistant responsibly and in accordance with the policies of any
-  interview, assessment, or platform where it is used.
+Install the Python dependencies:PowerShellpython -m pip install keyboard mss ollama pypdf pillow
+Pull the Ollama model:PowerShellollama pull qwen3.5:4b
+RunPowerShellpython app.py
+The app checks for an Ollama server on 127.0.0.1:11434, startsollama serve if necessary, and pre-warms qwen3.5:4b in the background soresponses are fast from the first query.ControlsShortcutActionCtrl+Shift+SFast scan the current screenCtrl+Shift+LToggle live screen watchingCtrl+Shift+ARead the latest question from Live CaptionsCtrl+Shift+Arrow KeysMove the overlay (Up/Down/Left/Right) without stealing focusCtrl+Shift+HHide or show the assistant without stealing focusCtrl+Shift+QQuit
