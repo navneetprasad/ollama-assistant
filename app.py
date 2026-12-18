@@ -1,13 +1,11 @@
 import ctypes
 import io
-import os
 import queue
 import socket
 import subprocess
 import threading
 import time
 import tkinter as tk
-from tkinter import filedialog
 from tkinter.scrolledtext import ScrolledText
 import keyboard
 import mss
@@ -37,9 +35,6 @@ SWP_NOSIZE = 0x0001
 SWP_NOZORDER = 0x0004
 SWP_FRAMECHANGED = 0x0020
 SWP_NOACTIVATE = 0x0010
-
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-SAVED_CV_PATH = os.path.join(BASE_DIR, "saved_cv.txt")
 
 
 def ensure_ollama_running():
@@ -77,15 +72,6 @@ def compress_screenshot(sct_img, max_width: int = 960) -> bytes:
     return mss.tools.to_png(sct_img.rgb, sct_img.size)
 
 
-def extract_pdf_text(pdf_path: str) -> str:
-    """Extracts text from a digitally generated PDF using pypdf."""
-    from pypdf import PdfReader
-
-    reader = PdfReader(pdf_path)
-    pages = [page.extract_text() or "" for page in reader.pages]
-    return "\n".join(pages).strip()[:12000]
-
-
 class StealthOverlay:
     def __init__(self):
         self.root = tk.Tk()
@@ -94,14 +80,11 @@ class StealthOverlay:
         self.visible = True
         self.live_mode = False
         self.stealth_status = "Initializing..."
-        self.resume_text = ""
-        self.cv_name = "None"
         self._last_sample = None
         self._drag_x = 0
         self._drag_y = 0
         self._hwnd = None
 
-        self._load_saved_cv()
         self._init_ui()
         self._init_hotkeys()
 
@@ -121,22 +104,6 @@ class StealthOverlay:
             )
         except Exception:
             pass
-
-    def _load_saved_cv(self):
-        if os.path.exists(SAVED_CV_PATH):
-            try:
-                with open(SAVED_CV_PATH, "r", encoding="utf-8") as f:
-                    content = f.read().strip()
-            except (OSError, UnicodeDecodeError):
-                return
-            if content:
-                first_line, _, rest = content.partition("\n")
-                if first_line.startswith("FILENAME:"):
-                    self.cv_name = first_line.replace("FILENAME:", "", 1).strip()
-                    self.resume_text = rest.strip()
-                else:
-                    self.cv_name = "Saved CV"
-                    self.resume_text = content
 
     def _init_ui(self):
         self.root.overrideredirect(True)
@@ -159,54 +126,7 @@ class StealthOverlay:
         self.status_label.bind("<Button-1>", self._start_drag)
         self.status_label.bind("<B1-Motion>", self._on_drag)
 
-        # 2. CV Upload toolbar
-        cv_bar = tk.Frame(self.root, bg="#16161a")
-        cv_bar.pack(side="top", fill="x", padx=6, pady=(0, 6))
-
-        self.upload_btn = tk.Button(
-            cv_bar,
-            text="Upload CV (PDF)",
-            command=self.upload_cv,
-            bg="#2b2b3b",
-            fg="#f0f0f5",
-            activebackground="#3a3a50",
-            activeforeground="#ffffff",
-            font=("Segoe UI", 9),
-            relief="flat",
-            padx=8,
-            pady=3,
-            cursor="hand2",
-        )
-        self.upload_btn.pack(side="left")
-
-        self.clear_cv_btn = tk.Button(
-            cv_bar,
-            text="Clear",
-            command=self.clear_cv,
-            bg="#252530",
-            fg="#9aa0b4",
-            activebackground="#3a2a2e",
-            activeforeground="#ffffff",
-            font=("Segoe UI", 9),
-            relief="flat",
-            padx=6,
-            pady=3,
-            cursor="hand2",
-        )
-        self.clear_cv_btn.pack(side="left", padx=(6, 0))
-
-        self.cv_label = tk.Label(
-            cv_bar,
-            text="",
-            bg="#16161a",
-            fg="#9aa0b4",
-            font=("Segoe UI", 9),
-            anchor="w",
-            padx=8,
-        )
-        self.cv_label.pack(side="left", fill="x", expand=True)
-
-        # 3. Input box pinned to bottom
+        # 2. Input box pinned to bottom
         self.input_box = tk.Entry(
             self.root,
             bg="#252530",
@@ -313,55 +233,6 @@ class StealthOverlay:
             text=f"Stealth: {self.stealth_status} | {live_tag} | No-Focus Mode ON",
             fg=color,
         )
-        if self.resume_text:
-            self.cv_label.config(text=f"CV: {self.cv_name}", fg="#4ade80")
-        else:
-            self.cv_label.config(text="CV: Not loaded", fg="#9aa0b4")
-
-    def upload_cv(self):
-        self.root.attributes("-topmost", False)
-        pdf_path = filedialog.askopenfilename(
-            title="Select your CV or Resume (PDF)",
-            filetypes=[("PDF Files", "*.pdf")],
-        )
-        self.root.attributes("-topmost", True)
-        self.apply_stealth_and_noactivate()
-
-        if not pdf_path:
-            return
-
-        try:
-            extracted = extract_pdf_text(pdf_path)
-            if not extracted:
-                self._set_text(
-                    "Could not find selectable text in this PDF.\n"
-                    "Export a text-based PDF from Word, Google Docs, or LaTeX."
-                )
-                return
-
-            self.resume_text = extracted
-            self.cv_name = os.path.basename(pdf_path)
-
-            with open(SAVED_CV_PATH, "w", encoding="utf-8") as f:
-                f.write(f"FILENAME:{self.cv_name}\n{self.resume_text}")
-
-            self._update_status_bar()
-            self._set_text(
-                f"Loaded '{self.cv_name}' ({len(self.resume_text)} characters).\n"
-                "Answers will use your CV for voice/text questions."
-            )
-        except ModuleNotFoundError:
-            self._set_text("pypdf is not installed. Run: python -m pip install pypdf")
-        except Exception as e:
-            self._set_text(f"Error reading PDF: {e}")
-
-    def clear_cv(self):
-        self.resume_text = ""
-        self.cv_name = "None"
-        if os.path.exists(SAVED_CV_PATH):
-            os.remove(SAVED_CV_PATH)
-        self._update_status_bar()
-        self._set_text("CV cleared.")
 
     def _poll_queue(self):
         try:
@@ -442,7 +313,7 @@ class StealthOverlay:
                         "Give ONLY the direct, correct answer to the question or quiz on screen. "
                         "No explanation. If no question is visible, reply: 'Waiting...'"
                     )
-                    self._start_worker(prompt, img_bytes, use_cv=False, max_tokens=120)
+                    self._start_worker(prompt, img_bytes, max_tokens=120)
         except Exception as e:
             self.live_mode = False
             self.ui_queue.put(("clear", f"Live screen watch stopped: {e}"))
@@ -467,7 +338,7 @@ class StealthOverlay:
             "Read the quiz question or problem on screen and give ONLY the direct, correct answer. "
             "Be ultra-concise (1-2 lines)."
         )
-        self._start_worker(prompt, img_bytes, use_cv=False, max_tokens=120)
+        self._start_worker(prompt, img_bytes, max_tokens=120)
 
     def answer_from_captions(self):
         if self.is_busy:
@@ -493,9 +364,9 @@ class StealthOverlay:
 
         prompt = (
             "Read the interviewer's latest spoken question from the Live Captions bar at the top. "
-            "Write a natural, confident, first-person answer (3-4 sentences) grounded in my CV."
+            "Write a natural, confident, first-person answer (3-4 sentences)."
         )
-        self._start_worker(prompt, img_bytes, use_cv=True, max_tokens=220)
+        self._start_worker(prompt, img_bytes, max_tokens=220)
 
     def _on_enter(self, _event):
         text = self.input_box.get().strip()
@@ -503,13 +374,12 @@ class StealthOverlay:
             return
         self.input_box.delete(0, "end")
         self._set_text("")
-        self._start_worker(text, use_cv=True, max_tokens=300)
+        self._start_worker(text, max_tokens=300)
 
     def _start_worker(
         self,
         prompt: str,
         image_bytes: bytes | None = None,
-        use_cv: bool = False,
         max_tokens: int = 150,
     ):
         if self.is_busy:
@@ -517,7 +387,7 @@ class StealthOverlay:
         self.is_busy = True
         threading.Thread(
             target=self._run_ollama,
-            args=(prompt, image_bytes, use_cv, max_tokens),
+            args=(prompt, image_bytes, max_tokens),
             daemon=True,
         ).start()
 
@@ -525,7 +395,6 @@ class StealthOverlay:
         self,
         prompt: str,
         image_bytes: bytes | None,
-        use_cv: bool,
         max_tokens: int,
     ):
         try:
@@ -534,11 +403,6 @@ class StealthOverlay:
                 "Give ONLY the direct, accurate answer with zero filler."
             )
             full_prompt = prompt
-            if use_cv and self.resume_text:
-                full_prompt = (
-                    f"--- MY CV ---\n{self.resume_text[:4000]}\n--- END CV ---\n\n"
-                    f"TASK: {prompt}"
-                )
 
             message = {"role": "user", "content": full_prompt}
             if image_bytes:
@@ -552,7 +416,7 @@ class StealthOverlay:
                     message,
                 ],
                 options={
-                    "num_ctx": 2048 if not use_cv else 4096,
+                    "num_ctx": 2048,
                     "num_predict": max_tokens,
                     "temperature": 0.1,
                 },
